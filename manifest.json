@@ -11,8 +11,12 @@
       "strict_max_version": "162.*"
     }
   },
+  "icons": {
+  "32": "icon.svg",
+  "64": "icon.svg"
+  },
   "default_locale": "en-US",
-  "permissions": ["accountsRead", "messagesRead", "compose", "tabs", "storage", "addressBooks"],
+  "permissions": ["accountsRead", "messagesRead", "compose", "storage", "addressBooks"],
   "experiment_apis": {
     "exp": {
       "schema": "schema.json",

@@ -139,6 +139,11 @@ Note that you have to generate a .xpi file *with the same name* whenever you cha
 
 In Menu /Extras/ → /Development Tools/ you'll also find a dev console and more debugging tools.
 
+Third-party software
+--------------------
+
+This add-on bundles [ical.js](https://github.com/mozilla-comm/ical.js), an iCalendar and vCard implementation, under the Mozilla Public License 2.0. Correct Identity uses it to parse Thunderbird address-book and mailing-list contact vCards and extract email addresses for matching. The source includes copyright notices for Philipp Kewisch. Its ISO week-number calculation is credited to Julian Bucknall and identified as MIT-licensed in the source. See [scripts/ical.js](scripts/ical.js), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [LICENSE](LICENSE) for the corresponding notices and license texts.
+
 
 Flowchart
 ---------
