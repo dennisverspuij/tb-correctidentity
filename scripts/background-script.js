@@ -658,6 +658,7 @@ async function checkComposeTab(tabId) {
     } while (entry.recheck);
   } finally {
     entry.checking = false;
+    delete entry.pendingCcRemoval;
   }
 }
 
@@ -715,6 +716,10 @@ async function updateComposeTab(tabId, entry) {
         }
       }
       await handleComposeTabChanged(tabId, entry, gcd, allRecipientsList, origRecipientsList);
+    } else if (entry.pendingCcRemoval) {
+      // A recheck can interrupt cleanup even when no address changed.
+      await finishCcRemoval(tabId, entry, gcd);
+      entry.allRecipientsList = gcd.to.concat(gcd.cc, gcd.bcc);
     }
   } catch (error) {
     if (composeTabStatus[tabId] === entry) {
@@ -734,17 +739,31 @@ function searchAndRemoveFromRecipientList(recipientsList, email) {
   return false;
 }
 
+async function finishCcRemoval(tabId, entry, details) {
+  const pending = entry.pendingCcRemoval;
+  delete entry.pendingCcRemoval;
+  if (pending && pending.identityId === details.identityId) {
+    const index = details.cc.indexOf(pending.sender);
+    if (index !== -1) {
+      details.cc.splice(index, 1);
+      await messenger.compose.setComposeDetails(tabId, { cc: details.cc });
+    }
+  }
+}
+
 async function handleComposeTabChanged(tabId, entry, gcd, allRecipientsList, origRecipientsList) {
   const [newIdentityId, newFromAddress, useReplyHint] =
     await getIdentity(entry.initialIdentityId, allRecipientsList, origRecipientsList, entry.replyHintConsumed);
   const newIdentity = newIdentityId !== gcd.identityId ? await messenger.identities.get(newIdentityId) : null;
 
   // Discard a stale lookup before it can change the sender or consume a reply hint.
-  if (entry.recheck || entry.identitySetByUser || composeTabStatus[tabId] !== entry) {
+  const isStale = () => entry.recheck || entry.identitySetByUser || composeTabStatus[tabId] !== entry;
+  if (isStale()) {
     return;
   }
 
   if (newIdentity) {
+    let senderInCc;
     const details = { identityId: newIdentityId };
     const perIdentitySettings = settings.identitySettings[newIdentityId];
     if (perIdentitySettings.keepRecipientAddress && newFromAddress !== "") {
@@ -754,8 +773,8 @@ async function handleComposeTabChanged(tabId, entry, gcd, allRecipientsList, ori
       const sender = details.from || newIdentity.email;
       if (searchAndRemoveFromRecipientList(gcd.to, sender)) {
         details.to = gcd.to;
-      } else if (searchAndRemoveFromRecipientList(gcd.cc, sender)) {
-        details.cc = gcd.cc;
+      } else {
+        senderInCc = gcd.cc.find(recipient => recipient.includes(sender));
       }
     }
 
@@ -768,12 +787,30 @@ async function handleComposeTabChanged(tabId, entry, gcd, allRecipientsList, ori
       entry.pendingIdentityChanges.delete(details);
       throw error;
     }
+    // Once the switch succeeds, a recheck must finish the Cc cleanup
+    // even if it selects the identity that is now active.
+    entry.pendingCcRemoval = senderInCc && { identityId: newIdentityId, sender: senderInCc };
   }
 
-  entry.allRecipientsList = gcd.to.concat(gcd.cc, gcd.bcc);
   if (useReplyHint) {
     entry.replyHintConsumed = true;
   }
+
+  // Thunderbird replaces automatic Cc/Bcc addresses during the switch.
+  // Never write back the old Cc list or cache a concurrent edit as handled.
+  const updated = newIdentity && !isStale() ? await messenger.compose.getComposeDetails(tabId) : gcd;
+  if (!isStale() && updated.identityId === newIdentityId) {
+    if (entry.pendingCcRemoval) {
+      await finishCcRemoval(tabId, entry, updated);
+      if (entry.recheck) {
+        // A concurrent edit may already be present in the read-back.
+        entry.allRecipientsList = undefined;
+        return;
+      }
+    }
+    gcd = updated;
+  }
+  entry.allRecipientsList = gcd.to.concat(gcd.cc, gcd.bcc);
 }
 
 function onIdentityChangedListener(tab, identityId) {
