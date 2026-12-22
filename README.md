@@ -25,6 +25,16 @@ window:
 
 ![Settings window](images/settings.png)
 
+Prototype compatibility
+-----------------------
+
+This prototype replaces its Thunderbird Experiment API recipient hook with the
+proposed native `messenger.compose.onComposeDetailsChanged` event. It requires a
+Thunderbird build that implements this event and provides complete compose
+details as its second listener argument. Thunderbird builds without the event
+will log a compatibility error and cannot automatically react to recipient
+changes.
+
 Using Correct Identity
 ----------------------
 
@@ -114,9 +124,7 @@ Steps for installation (local build):
 4. Open Thunderbird, go to /Add-ons/, and click /Install add-on from file/
 5. Choose the .xpi file in the repository folder
 
-The .xpi files come in two flavors:
-* correct_identity_vX.Y.Z.xpi is a version which could (in theory) be released to the [official Thunderbird add-on store](https://addons.thunderbird.net/)
-* correct_identity_vX.Y.Z_dev.xpi has the same content, but has no limitation on the highest supported Thunderbird version ("strict_max_version"). Use this version to test this add-on on newer Thunderbird versions not known at date of the add-on release. (Feedback welcome).
+The `correct_identity_vX.Y.Z.xpi` file is the installable add-on package. It can be released to the [official Thunderbird add-on store](https://addons.thunderbird.net/) and does not impose an upper Thunderbird version limit.
 
 The add-on can now be configured in the add-on manager tab.
 
@@ -138,6 +146,11 @@ Development & Contributing
 Note that you have to generate a .xpi file *with the same name* whenever you change the source code. You can use a file watcher like inotify to automate this.
 
 In Menu /Extras/ → /Development Tools/ you'll also find a dev console and more debugging tools.
+
+Third-party software
+--------------------
+
+This add-on bundles [ical.js](https://github.com/mozilla-comm/ical.js), an iCalendar and vCard implementation, under the Mozilla Public License 2.0. Correct Identity uses it to parse Thunderbird address-book and mailing-list contact vCards and extract email addresses for matching. The source includes copyright notices for Philipp Kewisch. Its ISO week-number calculation is credited to Julian Bucknall and identified as MIT-licensed in the source. See [scripts/ical.js](scripts/ical.js), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [LICENSE](LICENSE) for the corresponding notices and license texts.
 
 
 Flowchart

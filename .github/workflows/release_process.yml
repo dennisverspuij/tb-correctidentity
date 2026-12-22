@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v2
+        uses: actions/checkout@v5
       - name: Build project # This would actually build your project, using zip for an example artifact
         run: |
           ./make_xpi.sh
@@ -40,14 +40,4 @@ jobs:
           upload_url: ${{ steps.create_release.outputs.upload_url }} # This pulls from the CREATE RELEASE step above, referencing it's ID to get its outputs object, which include a `upload_url`. See this blog post for more info: https://jasonet.co/posts/new-features-of-github-actions/#passing-data-to-future-steps
           asset_path: ./correct_identity_${{ github.ref_name }}.xpi
           asset_name: correct_identity_${{ github.ref_name }}.xpi
-          asset_content_type: application/x-xpinstall
-      - name: Upload Dev Asset
-        id: upload-dev-asset
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }} # This pulls from the CREATE RELEASE step above, referencing it's ID to get its outputs object, which include a `upload_url`. See this blog post for more info: https://jasonet.co/posts/new-features-of-github-actions/#passing-data-to-future-steps
-          asset_path: ./correct_identity_${{ github.ref_name }}_dev.xpi
-          asset_name: correct_identity_${{ github.ref_name }}_dev.xpi
           asset_content_type: application/x-xpinstall

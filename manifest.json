@@ -7,22 +7,15 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "{47ef7cc0-2201-11da-8cd6-0800200c9a66}",
-      "strict_min_version": "128.0",
-      "strict_max_version": "138.*"
+      "strict_min_version": "128.0"
     }
+  },
+  "icons": {
+  "32": "icon.svg",
+  "64": "icon.svg"
   },
   "default_locale": "en-US",
-  "permissions": ["accountsRead", "messagesRead", "compose", "tabs", "storage", "addressBooks"],
-  "experiment_apis": {
-    "exp": {
-      "schema": "schema.json",
-      "parent": {
-        "scopes": [ "addon_parent" ],
-        "paths": [ [ "exp" ] ],
-        "script": "scripts/exp_api.js"
-      }
-    }
-  },
+  "permissions": ["accountsRead", "messagesRead", "compose", "storage", "addressBooks", "scripting"],
   "background": {
     "scripts": ["scripts/ical.js","scripts/background-script.js"]
   },

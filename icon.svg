@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24">
+	<!-- Icon downloaded from https://icon-sets.iconify.design/withicons-suite/mail-check/ -->
+	<path d="M0 0h24v24H0z" fill="none" />
+	<g fill="none">
+		<defs>
+			<linearGradient id="SVGGgiYRbNF" x1="0" x2="0" y1="-43.5" y2="76.5" gradientUnits="userSpaceOnUse">
+				<stop offset="0" stop-color="#3478f6" />
+				<stop offset="1" stop-color="#0b1e5b" />
+			</linearGradient>
+			<linearGradient id="SVGY1mYhdSv" x1="1.6" x2="22.4" y1="3.6" y2="20.4" gradientUnits="userSpaceOnUse">
+				<stop offset="0" stop-color="#fff" stop-opacity=".3" />
+				<stop offset=".5" stop-color="#fff" stop-opacity="0" />
+				<stop offset=".5" stop-color="#0b1e5b" stop-opacity="0" />
+				<stop offset="1" stop-color="#0b1e5b" stop-opacity=".24" />
+			</linearGradient>
+		</defs>
+		<path fill="url(#SVGGgiYRbNF)" d="M22.4 11.93c-.28.41-.67.7-1.2.52l-.5-.2l-.9-.17l-.8-.05l-1 .07c-1.77.12-4 1.55-4.87 3.1l-.45.8l-.36.9l-.27 1.2l.05.27l.06-.37l.3-.9l.37-.8c.48-1.05 1.54-2.16 2.57-2.68l.9-.45c.27-.14 1.1-.38 1.4-.42l.9-.11l1.2.04l1 .19l.5.21c.86.2 1.06-.46 1.2-1.08zM1.6 18.24l-.05.06c-.01 1.25 1.21 2.76 2.55 2.77l7 .02c.61.01.87-.59.89-1.09l-.09-.07c-.21.27-.4.57-.8.56l-7-.02c-1.22-.01-2.18-1.18-2.5-2.23" class="wm-shadow" />
+		<path fill="#3478f6" d="M1.5 6.5v11c0 1.48 1.25 2.99 2.8 2.99l6.7.01c1.2 0 .96-1.25 1-2c.03-.41.17-1.22.32-1.6l.36-.9l.45-.8c.7-1.24 2.19-2.41 3.57-2.78l.9-.25l1-.13c.42-.05 1.19.03 1.6.1c1.93.33-.21-.02 1.1.34c.61.17 1.2-.39 1.2-.98v-5c0-1.63-1.36-3-3-3h-15c-1.64 0-3 1.37-3 3" class="wm-k" />
+		<path fill="url(#SVGY1mYhdSv)" d="M1.5 6.5v11c0 1.48 1.25 2.99 2.8 2.99l6.7.01c1.2 0 .96-1.25 1-2c.03-.41.17-1.22.32-1.6l.36-.9l.45-.8c.7-1.24 2.19-2.41 3.57-2.78l.9-.25l1-.13c.42-.05 1.19.03 1.6.1c1.93.33-.21-.02 1.1.34c.61.17 1.2-.39 1.2-.98v-5c0-1.63-1.36-3-3-3h-15c-1.64 0-3 1.37-3 3" class="wm-k" />
+		<path fill="#f2f7ff" d="m2.3 6.28l-.05.32v1.1l.05.07l9.25 6.33c.29.2.62.19.9 0c3.11-2.11 6.2-4.27 9.3-6.4l-.03-1.4c-.24.01-.25-.17-.52.01L12 12.59L2.9 6.37c-.23-.16-.35-.11-.6-.09" class="wm-a" />
+		<path fill="#ff7a3d" d="M20.79 14.3L17 18.51l-.1-.02l-1.8-1.79c-.6-.6-1.6.07-1.6.8a1 1 0 0 0 .3.71c.26.27 2.63 3.93 4 2.4l4.57-5.11c.66-.75-.74-2.14-1.58-1.2" class="wm-s" />
+	</g>
+</svg>

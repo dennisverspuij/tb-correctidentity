@@ -48,6 +48,20 @@ function notifySettingsChanged() {
   }
 }
 
+// defaults
+const accountSettingDefaults = {
+  identityMechanism: 0,
+  replyFromRecipient: true,
+};
+
+const identitySettingsDefaults = {
+  detectable: true,
+  keepRecipientAddress: false,
+  removeSenderFromRecipients: true,
+  detectionAliases: "",
+  warningAliases: "",
+};
+
 // check that all fields are present and valid(e.g. for upgrades)
 function checkSettings(inSettings) {
   if (inSettings === undefined) {
@@ -80,13 +94,13 @@ function checkSettings(inSettings) {
   for (let idx in inSettings.accountSettings) {
     let as = inSettings.accountSettings[idx];
     if (as.identityMechanism === undefined) {
-      as.identityMechanism = 0;
+      as.identityMechanism = accountSettingDefaults.identityMechanism;
     }
     if (as.explicitIdentity === undefined) {
       as.explicitIdentity = accountsAndIdentities.accounts[idx].defaultIdentityId;
     }
     if (as.replyFromRecipient === undefined) {
-      as.replyFromRecipient = true;
+      as.replyFromRecipient = accountSettingDefaults.replyFromRecipient;
     }
   }
 
@@ -120,22 +134,64 @@ function checkSettings(inSettings) {
   for (let idx in inSettings.identitySettings) {
     let is = inSettings.identitySettings[idx];
     if (is.detectable === undefined) {
-      is.detectable = true;
+      is.detectable = identitySettingsDefaults.detectable;
     }
     if (is.keepRecipientAddress === undefined) {
-      is.keepRecipientAddress = false;
+      is.keepRecipientAddress = identitySettingsDefaults.keepRecipientAddress;
     }
     if (is.removeSenderFromRecipients === undefined) {
-      is.removeSenderFromRecipients = true;
+      is.removeSenderFromRecipients = identitySettingsDefaults.removeSenderFromRecipients;
     }
     if (is.detectionAliases === undefined) {
-      is.detectionAliases = "";
+      is.detectionAliases = identitySettingsDefaults.detectionAliases;
     }
     if (is.warningAliases === undefined) {
-      is.warningAliases = "";
+      is.warningAliases = identitySettingsDefaults.warningAliases;
     }
   }
   return inSettings;
+}
+
+function cleanSettings(inSettings) {
+  let settingsTmp = JSON.parse(JSON.stringify(inSettings));
+
+  for (let idx in settingsTmp.accountSettings) {
+    if (settingsTmp.accountSettings[idx].identityMechanism === accountSettingDefaults.identityMechanism) {
+      delete settingsTmp.accountSettings[idx].identityMechanism;
+    }
+    if (settingsTmp.accountSettings[idx].explicitIdentity === accountsAndIdentities.accounts[idx].defaultIdentityId) {
+      delete settingsTmp.accountSettings[idx].explicitIdentity;
+    }
+    if (settingsTmp.accountSettings[idx].replyFromRecipient === accountSettingDefaults.replyFromRecipient) {
+      delete settingsTmp.accountSettings[idx].replyFromRecipient;
+    }
+    if (Object.keys(settingsTmp.accountSettings[idx]).length === 0) {
+      delete settingsTmp.accountSettings[idx];
+    }
+  }
+
+  for (let idx in settingsTmp.identitySettings) {
+    if (settingsTmp.identitySettings[idx].detectable === identitySettingsDefaults.detectable) {
+      delete settingsTmp.identitySettings[idx].detectable;
+    }
+    if (settingsTmp.identitySettings[idx].keepRecipientAddress === identitySettingsDefaults.keepRecipientAddress) {
+      delete settingsTmp.identitySettings[idx].keepRecipientAddress;
+    }
+    if (settingsTmp.identitySettings[idx].removeSenderFromRecipients === identitySettingsDefaults.removeSenderFromRecipients) {
+      delete settingsTmp.identitySettings[idx].removeSenderFromRecipients;
+    }
+    if (settingsTmp.identitySettings[idx].detectionAliases === identitySettingsDefaults.detectionAliases) {
+      delete settingsTmp.identitySettings[idx].detectionAliases;
+    }
+    if (settingsTmp.identitySettings[idx].warningAliases === identitySettingsDefaults.warningAliases) {
+      delete settingsTmp.identitySettings[idx].warningAliases;
+    }
+    if (Object.keys(settingsTmp.identitySettings[idx]).length === 0) {
+      delete settingsTmp.identitySettings[idx];
+    }
+  }
+
+  return settingsTmp;
 }
 
 // check that all fields are present and valid(e.g. for upgrades)
@@ -367,7 +423,7 @@ async function patternSearch(haystack, needles, warnIdentityId, warnText) {
       let addressbooks = await messenger.addressBooks.list();
       for (let abIdx in addressbooks) {
         if (addressbooks[abIdx].name == addressbookName) {
-          contacts = await  messenger.addressBooks.contacts.list(addressbooks[abIdx].id);
+          let contacts = await messenger.addressBooks.contacts.list(addressbooks[abIdx].id);
           for (let ctctIdx in contacts) {
             let vCard = new ICAL.Component(ICAL.parse(contacts[ctctIdx].vCard));
             let email = vCard.getAllProperties("email")
@@ -386,10 +442,10 @@ async function patternSearch(haystack, needles, warnIdentityId, warnText) {
       let mailinglistName = needle.substring("mailinglist=".length).replaceAll("\"", "");
       let addressbooks = await messenger.addressBooks.list();
       for (let abIdx in addressbooks) {
-        let mailingLists = await messenger.addressBooks.mailingLists.list(addressbooks[abIdx].id)
+        let mailingLists = await messenger.addressBooks.mailingLists.list(addressbooks[abIdx].id);
         for (let mlIdx in mailingLists) {
           if (mailingLists[mlIdx].name == mailinglistName) {
-            contacts = await  messenger.addressBooks.mailingLists.listMembers(mailingLists[mlIdx].id)
+            let contacts = await messenger.addressBooks.mailingLists.listMembers(mailingLists[mlIdx].id);
             for (let ctctIdx in contacts) {
               let vCard = new ICAL.Component(ICAL.parse(contacts[ctctIdx].vCard));
               let email = vCard.getAllProperties("email")
@@ -556,22 +612,13 @@ async function sendConfirm(identityId, recipients) {
   );
 }
 
-async function testGetFull(msgId) {
+async function checkComposeTab(tab, composeDetails = null) {
   try {
-    let msgPart = await messenger.messages.getFull(msgId);
-    console.log("getFull(msgId): MessagePart.headers", msgPart.headers);
-  } catch (error) {
-    console.log("Error: messages.getFull failed ", error);
-  }
-}
-
-async function checkComposeTab(tab) {
-  try {
-    let gcd = await messenger.compose.getComposeDetails(tab.id);
+    let gcd = composeDetails || await messenger.compose.getComposeDetails(tab.id);
     let changed = false;
     let allRecipientsList = [];
-    let toRecipientsList = [];
-    let ccRecipientsList = [];
+    let toRecipientsList = gcd.to.slice();
+    let ccRecipientsList = gcd.cc.slice();
     let entry = composeTabStatus[tab.id];
     let initialIdentityId = "";
     let relatedMessageId = "";
@@ -594,8 +641,6 @@ async function checkComposeTab(tab) {
       // check if recipients have changed
       if (JSON.stringify(allRecipientsList) != JSON.stringify(gcdAllRecipientsList)) {
         allRecipientsList = gcdAllRecipientsList;
-        toRecipientsList = gcd.to;
-        ccRecipientsList = gcd.cc;
         changed = true;
       }
     } else {
@@ -603,8 +648,6 @@ async function checkComposeTab(tab) {
       initialIdentityId = gcd.identityId;
       allRecipientsList = gcdAllRecipientsList;
       relatedMessageId = gcd.relatedMessageId;
-      toRecipientsList = gcd.to;
-      ccRecipientsList = gcd.cc;
       changed = true;
       replyHintConsumed = false;
     }
@@ -623,7 +666,6 @@ async function checkComposeTab(tab) {
     if (changed) {
       let origRecipientsList = [];
       if (relatedMessageId) {
-        testGetFull(relatedMessageId);
         let msgHdr = await messenger.messages.get(relatedMessageId);
         // recipients is only "to", append also "cc"
         origRecipientsList = msgHdr.recipients.concat(msgHdr.ccList);
@@ -637,7 +679,6 @@ async function checkComposeTab(tab) {
         if (settings.additionalHeaderFields) {
           // we should also collect information from other header fields
           let msgPart = await messenger.messages.getFull(relatedMessageId);
-          console.log("getFull(msgId): MessagePart.headers", msgPart.headers);
           // add found headers to begining of origRecipientsList, to keep order, we start with last key
           for (let i = settings.additionalHeaderFields.length - 1; i >= 0; i--) {
             if (settings.additionalHeaderFields[i][0]) {
@@ -672,11 +713,10 @@ function searchAndRemoveFromRecipientList(recipientsList, email) {
   for (let recipientIdx = 0;  recipientIdx < recipientsList.length; recipientIdx++) {
     if (recipientsList[recipientIdx].includes(email)) {
       // remove from list
-      recipientsList.splice(recipientIdx,1);
-      return true;
+      return recipientsList.splice(recipientIdx, 1)[0];
     }
   }
-  return false;
+  return null;
 }
 
 async function handleComposeTabChanged(tabId, initialIdentityId, currentIdentityId,
@@ -711,12 +751,27 @@ async function handleComposeTabChanged(tabId, initialIdentityId, currentIdentity
 
       if (perIdentitySettings.removeSenderFromRecipients) {
         // remove sender address from recipients
-        if (searchAndRemoveFromRecipientList(composeTabStatus[tabId].toRecipientsList, newIdentityEmail)) {
+        let removedRecipient = searchAndRemoveFromRecipientList(
+          composeTabStatus[tabId].toRecipientsList, newIdentityEmail
+        );
+        if (removedRecipient !== null) {
           // found in "to"
           details.to = composeTabStatus[tabId].toRecipientsList;
-        } else if (searchAndRemoveFromRecipientList(composeTabStatus[tabId].ccRecipientsList, newIdentityEmail)) {
-          // found in "cc"
-          details.cc = composeTabStatus[tabId].ccRecipientsList;
+        } else {
+          removedRecipient = searchAndRemoveFromRecipientList(
+            composeTabStatus[tabId].ccRecipientsList, newIdentityEmail
+          );
+          if (removedRecipient !== null) {
+            // found in "cc"
+            details.cc = composeTabStatus[tabId].ccRecipientsList;
+          }
+        }
+
+        if (removedRecipient !== null) {
+          let recipientIndex = composeTabStatus[tabId].allRecipientsList.indexOf(removedRecipient);
+          if (recipientIndex !== -1) {
+            composeTabStatus[tabId].allRecipientsList.splice(recipientIndex, 1);
+          }
         }
       }
 
@@ -759,7 +814,11 @@ function handleMessage(request, sender, sendResponse) {
     // for direct calls create a local object copy via JSON stringify/parse
     guiState = JSON.parse(JSON.stringify(request.guiState));
     settings = JSON.parse(JSON.stringify(request.settings));
-    messenger.storage.sync.set({ guiState, settings });
+    let cleanedSettings = cleanSettings(settings);
+    messenger.storage.sync.set({
+      guiState: guiState,
+      settings: cleanedSettings,
+    });
   } else if (request.msgType === "CLOSE_WINDOW") {
     dialogResults[request.windowId] = request.result;
     messenger.windows.remove(request.windowId);
@@ -791,18 +850,24 @@ function handleMessage(request, sender, sendResponse) {
  * ReplyToList              = 13;
  */
 
-async function onRecipientsChanged(tabId) {
-  try {
-    let tab = await messenger.tabs.get(tabId);
-    checkComposeTab(tab);
-  } catch(error) {
-    console.log("Error: tabs.get failed ", error);
+function onComposeTabReady(tab) {
+  checkComposeTab(tab);
+}
+
+async function initializeExistingComposeTabs() {
+  let tabs = await messenger.tabs.query({});
+  for (let tab of tabs) {
+    try {
+      await messenger.compose.getComposeDetails(tab.id);
+      checkComposeTab(tab);
+    } catch (_error) {
+      // Tab is not a compose tab.
+    }
   }
 }
 
-function onComposeTabReady(tab) {
-  messenger.exp.installOnRecipientsChangedHook(tab.id, tab.windowId);
-  checkComposeTab(tab);
+function onComposeDetailsChanged(tab, details) {
+  checkComposeTab(tab, details);
 }
 
 function browserActionClicked(_tab, _info) {
@@ -812,18 +877,19 @@ function browserActionClicked(_tab, _info) {
 
 initSettings();
 
-messenger.exp.onRecipientsChanged.addListener(onRecipientsChanged);
-
 messenger.runtime.onMessage.addListener(handleMessage);
+
+if (messenger.compose.onComposeDetailsChanged) {
+  messenger.compose.onComposeDetailsChanged.addListener(onComposeDetailsChanged);
+} else {
+  console.error("Correct Identity requires compose.onComposeDetailsChanged.");
+}
 
 messenger.compose.onIdentityChanged.addListener(onIdentityChangedListener);
 messenger.compose.onBeforeSend.addListener(onBeforeSendListener);
+initializeExistingComposeTabs();
 
 messenger.action.onClicked.addListener(browserActionClicked);
-
-messenger.runtime.onInstalled.addListener(() => {
-  console.log('onInstalled called');
-});
 
 messenger.runtime.onStartup.addListener(() => {
   console.log('onStartup called');
