@@ -22,9 +22,8 @@ let initSettingsDone = {
   accountsAndIdentities : false
 };
 
-//capture last recorded state of compose tab to detect changes to "identityId" or to "to"
-let composeTabStatus = {}; // key:tabId values: initialIdentityId, allRecipientsList, changedByUs,
-//                             identitySetByUser, origRecipientsList
+// Per-tab state shared by recipient checks and identity change notifications.
+let composeTabStatus = {};
 
 var dialogResults = {}; // key:windowId
 
@@ -477,7 +476,7 @@ async function patternSearch(haystack, needles, warnIdentityId, warnText) {
 
 // Compute identity based on allRecipientsList, explicitIdentity,
 // replyFromRecipient, and detectionAliases.
-async function getIdentity(tabId, identityId, allRecipientsList, origRecipientsList) {
+async function getIdentity(identityId, allRecipientsList, origRecipientsList, replyHintConsumed) {
   let newIdentityId = identityId;
   let newFromAddress = "";  // only used if keepRecipientAddress is enabled
   let aliasedId = "";
@@ -559,11 +558,11 @@ async function getIdentity(tabId, identityId, allRecipientsList, origRecipientsL
   }
 
   // prioritized selection of resulting identity
-  if ((replyId !== "")  && (!composeTabStatus[tabId].replyHintConsumed)) {
+  const useReplyHint = replyId !== "" && !replyHintConsumed;
+  if (useReplyHint) {
     // return the matched identity from the replyHint
     console.log("matched identity from the replyHint (high prio)");
     newIdentityId = replyId;
-    composeTabStatus[tabId].replyHintConsumed = true;
   } else if (explicitId !== "") {
     // an explicit identity was defined
     console.log("using explicit identity");
@@ -573,7 +572,7 @@ async function getIdentity(tabId, identityId, allRecipientsList, origRecipientsL
     console.log("match from the alias list");
     newIdentityId  = aliasedId;
     newFromAddress = aliasFromAddress;
-  } else if ((replyId !== "")  && (composeTabStatus[tabId].replyHintConsumed)) {
+  } else if (replyId !== "") {
     // return the matched identity from the replyHint
     console.log("matched identity from the replyHint (low prio)");
     newIdentityId = replyId;
@@ -587,7 +586,7 @@ async function getIdentity(tabId, identityId, allRecipientsList, origRecipientsL
     console.log("getIdentity returns also newFromAddress:", newFromAddress);
   }
 
-  return [newIdentityId, newFromAddress];
+  return [newIdentityId, newFromAddress, useReplyHint];
 }
 
 // returns true if ok-to-send
@@ -628,62 +627,55 @@ async function testGetFull(msgId) {
   }
 }
 
-async function checkComposeTab(tab) {
-  try {
-    let gcd = await messenger.compose.getComposeDetails(tab.id);
-    let changed = false;
-    let allRecipientsList = [];
-    let toRecipientsList = [];
-    let ccRecipientsList = [];
-    let entry = composeTabStatus[tab.id];
-    let initialIdentityId = "";
-    let relatedMessageId = "";
-    let currentIdentityId = gcd.identityId;
-    let gcdAllRecipientsList = gcd.to.concat(gcd.cc, gcd.bcc);  // we handle "to", "cc" and "bcc" fields
-    let replyHintConsumed = false;
+function getComposeTabStatus(tabId) {
+  if (!composeTabStatus[tabId]) {
+    composeTabStatus[tabId] = {
+      replyHintConsumed: false,
+      pendingIdentityChanges: new Set(),
+    };
+  }
+  return composeTabStatus[tabId];
+}
 
-    if (entry) {
-      if (entry.identitySetByUser) {
-        // user has manually modified identity, so do not change it
+// Only one check per tab may read and update the compose window at a time.
+// Several edits during a check need just one fresh snapshot afterwards.
+async function checkComposeTab(tabId) {
+  const entry = getComposeTabStatus(tabId);
+  if (entry.checking) {
+    entry.recheck = true;
+    return;
+  }
+
+  entry.checking = true;
+  try {
+    await settingsReady;
+    do {
+      if (entry.identitySetByUser || composeTabStatus[tabId] !== entry) {
         return;
       }
+      entry.recheck = false;
+      await updateComposeTab(tabId, entry);
+    } while (entry.recheck);
+  } finally {
+    entry.checking = false;
+    delete entry.pendingCcRemoval;
+  }
+}
 
-      // get current values
-      initialIdentityId = entry.initialIdentityId;
-      allRecipientsList = entry.allRecipientsList;
-      relatedMessageId  = entry.relatedMessageId;
-      replyHintConsumed = entry.replyHintConsumed;
-
-      // check if recipients have changed
-      if (JSON.stringify(allRecipientsList) != JSON.stringify(gcdAllRecipientsList)) {
-        allRecipientsList = gcdAllRecipientsList;
-        toRecipientsList = gcd.to;
-        ccRecipientsList = gcd.cc;
-        changed = true;
-      }
-    } else {
-      // new tab detected
-      initialIdentityId = gcd.identityId;
-      allRecipientsList = gcdAllRecipientsList;
-      relatedMessageId = gcd.relatedMessageId;
-      toRecipientsList = gcd.to;
-      ccRecipientsList = gcd.cc;
-      changed = true;
-      replyHintConsumed = false;
+async function updateComposeTab(tabId, entry) {
+  try {
+    const gcd = await messenger.compose.getComposeDetails(tabId);
+    if (entry.initialIdentityId === undefined) {
+      entry.initialIdentityId = gcd.identityId;
+      entry.relatedMessageId = gcd.relatedMessageId;
     }
 
-
-    // store status in global object
-    composeTabStatus[tab.id] = {
-      initialIdentityId : initialIdentityId,
-      allRecipientsList : allRecipientsList,
-      toRecipientsList  : toRecipientsList,
-      ccRecipientsList  : ccRecipientsList,
-      relatedMessageId  : relatedMessageId,
-      replyHintConsumed : replyHintConsumed,
-    };
-
-    if (changed) {
+    if (entry.recheck || entry.identitySetByUser || composeTabStatus[tabId] !== entry) {
+      return;
+    }
+    const allRecipientsList = gcd.to.concat(gcd.cc, gcd.bcc);
+    if (JSON.stringify(entry.allRecipientsList) !== JSON.stringify(allRecipientsList)) {
+      const relatedMessageId = entry.relatedMessageId;
       let origRecipientsList = [];
       if (relatedMessageId) {
         testGetFull(relatedMessageId);
@@ -723,11 +715,16 @@ async function checkComposeTab(tab) {
           }
         }
       }
-      handleComposeTabChanged(tab.id, initialIdentityId, currentIdentityId,
-                              allRecipientsList, origRecipientsList);
+      await handleComposeTabChanged(tabId, entry, gcd, allRecipientsList, origRecipientsList);
+    } else if (entry.pendingCcRemoval) {
+      // A recheck can interrupt cleanup even when no address changed.
+      await finishCcRemoval(tabId, entry, gcd);
+      entry.allRecipientsList = gcd.to.concat(gcd.cc, gcd.bcc);
     }
   } catch (error) {
-    /* errors are ignored */
+    if (composeTabStatus[tabId] === entry) {
+      console.error("Error checking compose tab", tabId, error);
+    }
   }
 }
 
@@ -742,60 +739,89 @@ function searchAndRemoveFromRecipientList(recipientsList, email) {
   return false;
 }
 
-async function handleComposeTabChanged(tabId, initialIdentityId, currentIdentityId,
-                                       allRecipientsList, origRecipientsList) {
-  let [newIdentityId, newFromAddress] = await getIdentity(tabId, initialIdentityId,
-                                                          allRecipientsList, origRecipientsList);
-  if (newIdentityId !== currentIdentityId) {
-    // change identityId
-    composeTabStatus[tabId].changedByUs = true;
-    let details = {
-      identityId : newIdentityId,
-    };
-
-    // Use custom original sender address if Identity Email is not equal to Original
-    // Recipient Email (first entry of the list)
-    // Plus: Check if newIdentityId was in "to", "cc" or "cc". Remove it from there
-    // Both: If configured, respect the settings.
-    try {
-      let newIdentity = await messenger.identities.get(newIdentityId);
-      let newIdentityEmail = newIdentity.email;
-      let perIdentitySettings = settings.identitySettings[newIdentityId];
-
-      if (perIdentitySettings.keepRecipientAddress) {
-        // Keep matched entry as from address
-        if (newFromAddress !== "") {
-          details.from     = newFromAddress;
-
-          // overwrite for removal below
-          newIdentityEmail = newFromAddress;
-        }
-      }
-
-      if (perIdentitySettings.removeSenderFromRecipients) {
-        // remove sender address from recipients
-        if (searchAndRemoveFromRecipientList(composeTabStatus[tabId].toRecipientsList, newIdentityEmail)) {
-          // found in "to"
-          details.to = composeTabStatus[tabId].toRecipientsList;
-        } else if (searchAndRemoveFromRecipientList(composeTabStatus[tabId].ccRecipientsList, newIdentityEmail)) {
-          // found in "cc"
-          details.cc = composeTabStatus[tabId].ccRecipientsList;
-        }
-      }
-
-      messenger.compose.setComposeDetails(tabId, details);
-    } catch (error) {
-      /* errors are ignored */
+async function finishCcRemoval(tabId, entry, details) {
+  const pending = entry.pendingCcRemoval;
+  delete entry.pendingCcRemoval;
+  if (pending && pending.identityId === details.identityId) {
+    const index = details.cc.indexOf(pending.sender);
+    if (index !== -1) {
+      details.cc.splice(index, 1);
+      await messenger.compose.setComposeDetails(tabId, { cc: details.cc });
     }
   }
 }
 
-function onIdentityChangedListener(tab, _identityId) {
-  if (composeTabStatus[tab.id].changedByUs) {
-    composeTabStatus[tab.id].changedByUs = false;
-  } else {
-    composeTabStatus[tab.id].identitySetByUser = true;
+async function handleComposeTabChanged(tabId, entry, gcd, allRecipientsList, origRecipientsList) {
+  const [newIdentityId, newFromAddress, useReplyHint] =
+    await getIdentity(entry.initialIdentityId, allRecipientsList, origRecipientsList, entry.replyHintConsumed);
+  const newIdentity = newIdentityId !== gcd.identityId ? await messenger.identities.get(newIdentityId) : null;
+
+  // Discard a stale lookup before it can change the sender or consume a reply hint.
+  const isStale = () => entry.recheck || entry.identitySetByUser || composeTabStatus[tabId] !== entry;
+  if (isStale()) {
+    return;
   }
+
+  if (newIdentity) {
+    let senderInCc;
+    const details = { identityId: newIdentityId };
+    const perIdentitySettings = settings.identitySettings[newIdentityId];
+    if (perIdentitySettings.keepRecipientAddress && newFromAddress !== "") {
+      details.from = newFromAddress;
+    }
+    if (perIdentitySettings.removeSenderFromRecipients) {
+      const sender = details.from || newIdentity.email;
+      if (searchAndRemoveFromRecipientList(gcd.to, sender)) {
+        details.to = gcd.to;
+      } else {
+        senderInCc = gcd.cc.find(recipient => recipient.includes(sender));
+      }
+    }
+
+    // Only an actual identity change produces a notification. Register it
+    // before the call and let the notification, not the promise, consume it.
+    entry.pendingIdentityChanges.add(details);
+    try {
+      await messenger.compose.setComposeDetails(tabId, details);
+    } catch (error) {
+      entry.pendingIdentityChanges.delete(details);
+      throw error;
+    }
+    // Once the switch succeeds, a recheck must finish the Cc cleanup
+    // even if it selects the identity that is now active.
+    entry.pendingCcRemoval = senderInCc && { identityId: newIdentityId, sender: senderInCc };
+  }
+
+  if (useReplyHint) {
+    entry.replyHintConsumed = true;
+  }
+
+  // Thunderbird replaces automatic Cc/Bcc addresses during the switch.
+  // Never write back the old Cc list or cache a concurrent edit as handled.
+  const updated = newIdentity && !isStale() ? await messenger.compose.getComposeDetails(tabId) : gcd;
+  if (!isStale() && updated.identityId === newIdentityId) {
+    if (entry.pendingCcRemoval) {
+      await finishCcRemoval(tabId, entry, updated);
+      if (entry.recheck) {
+        // A concurrent edit may already be present in the read-back.
+        entry.allRecipientsList = undefined;
+        return;
+      }
+    }
+    gcd = updated;
+  }
+  entry.allRecipientsList = gcd.to.concat(gcd.cc, gcd.bcc);
+}
+
+function onIdentityChangedListener(tab, identityId) {
+  const entry = getComposeTabStatus(tab.id);
+  for (const change of entry.pendingIdentityChanges) {
+    if (change.identityId === identityId) {
+      entry.pendingIdentityChanges.delete(change);
+      return;
+    }
+  }
+  entry.identitySetByUser = true;
 }
 
 //we need to wait for confirmations -> async function
@@ -858,30 +884,18 @@ function handleMessage(request, sender, sendResponse) {
  * ReplyToList              = 13;
  */
 
-async function onRecipientsChanged(tabId) {
-  try {
-    let tab = await messenger.tabs.get(tabId);
-    checkComposeTab(tab);
-  } catch(error) {
-    console.log("Error: tabs.get failed ", error);
+function onComposeTabReady(tab) {
+  messenger.exp.installOnRecipientsChangedHook(tab.id, tab.windowId);
+  // Startup discovery and the compose script can announce the same tab.
+  if (!getComposeTabStatus(tab.id).checking) {
+    checkComposeTab(tab.id);
   }
 }
 
-function onComposeTabReady(tab) {
-  messenger.exp.installOnRecipientsChangedHook(tab.id, tab.windowId);
-  checkComposeTab(tab);
-}
-
 async function installHooksOnExistingComposeTabs() {
-  let tabs = await messenger.tabs.query({});
-  for (let tab of tabs) {
-    try {
-      await messenger.compose.getComposeDetails(tab.id);
-      messenger.exp.installOnRecipientsChangedHook(tab.id, tab.windowId);
-      checkComposeTab(tab);
-    } catch (_error) {
-      // Tab is not a compose tab.
-    }
+  const tabs = await messenger.tabs.query({ type: "messageCompose" });
+  for (const tab of tabs) {
+    onComposeTabReady(tab);
   }
 }
 
@@ -890,9 +904,9 @@ function browserActionClicked(_tab, _info) {
   messenger.runtime.openOptionsPage();
 }
 
-initSettings();
+const settingsReady = initSettings();
 
-messenger.exp.onRecipientsChanged.addListener(onRecipientsChanged);
+messenger.exp.onRecipientsChanged.addListener(checkComposeTab);
 
 messenger.runtime.onMessage.addListener(handleMessage);
 
@@ -902,7 +916,8 @@ messenger.composeScripts.register({ js : [{file: "scripts/compose.js"}] });
 installHooksOnExistingComposeTabs();
 
 messenger.browserAction.onClicked.addListener(browserActionClicked);
-messenger.tabs.onRemoved.addListener((_tabId, removeInfo) => {
+messenger.tabs.onRemoved.addListener((tabId, removeInfo) => {
+  delete composeTabStatus[tabId];
   if (removeInfo.isWindowClosing) {
     messenger.exp.uninstallOnRecipientsChangedHook(removeInfo.windowId);
   }

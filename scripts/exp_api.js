@@ -48,9 +48,23 @@ var exp = class extends ExtensionCommon.ExtensionAPI {
             win.origOnRecipientsChanged = win.onRecipientsChanged;
           }
 
+          // Typing in an address field also calls onRecipientsChanged, but
+          // compose.getComposeDetails only sees completed address pills.
+          const recipients = () => JSON.stringify(Array.from(
+            win.document.querySelectorAll(".address-row mail-address-pill"),
+            pill => pill.fullAddress
+          ));
+          let previous = recipients();
           win.onRecipientsChanged = ( automatic => {
-            // emit event to background script
-            if (!automatic) {
+            // LoadIdentity can add automatic Cc/Bcc recipients without
+            // passing "automatic". The compose object still has the old
+            // identity until Thunderbird finishes updating the addresses.
+            const switching = win.gMsgCompose && win.gCurrentIdentity &&
+              win.gMsgCompose.identity && win.gMsgCompose.identity.key !== win.gCurrentIdentity.key;
+            const current = recipients();
+            const changed = current !== previous;
+            previous = current;
+            if (changed && !automatic && !switching) {
               onRecipientsChangedListener.emit("recipientsChanged", tabId);
             }
 
