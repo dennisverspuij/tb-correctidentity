@@ -48,9 +48,18 @@ var exp = class extends ExtensionCommon.ExtensionAPI {
             win.origOnRecipientsChanged = win.onRecipientsChanged;
           }
 
+          // Typing in an address field also calls onRecipientsChanged, but
+          // compose.getComposeDetails only sees completed address pills.
+          const recipients = () => JSON.stringify(Array.from(
+            win.document.querySelectorAll(".address-row mail-address-pill"),
+            pill => pill.fullAddress
+          ));
+          let previous = recipients();
           win.onRecipientsChanged = ( automatic => {
-            // emit event to background script
-            if (!automatic) {
+            const current = recipients();
+            const changed = current !== previous;
+            previous = current;
+            if (changed && !automatic) {
               onRecipientsChangedListener.emit("recipientsChanged", tabId);
             }
 
